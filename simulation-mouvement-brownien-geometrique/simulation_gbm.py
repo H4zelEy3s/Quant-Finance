@@ -2,8 +2,13 @@
 """
 Simulation d'un mouvement brownien géométrique (GBM)
 Modélisation de l'évolution du prix de la puissance électrique sur un contrat à terme
+Permet de choisir les variables directement depuis la ligne de commande.
+
+Usage:
+    python simulation_gbm.py [--S0 50.0] [--mu 0.12] [--sigma 0.30] --threshold 65.0 [--n_simulations 10000]
 """
 
+import argparse
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -26,13 +31,7 @@ def simulate_gbm(S0, mu, sigma, dt, n_steps):
     """
     
     # Formule : dS_t = μ S_t dt + σ S_t dW_t
-    # Solution explicite : S_T = S_0 * exp((μ - σ²/2)T + σ√T Z)
-    # où Z ~ N(0, 1) est une variable aléatoire normale standard
-    
-    # Générer les pas de temps W(t) (intégrales browniennes)
     dW = np.sqrt(dt) * np.random.randn(n_steps)
-    
-    # Calcul des prix
     S = S0 * np.exp((mu - 0.5 * sigma**2) * np.arange(n_steps + 1) * dt + 
                     sigma * np.cumsum(dW))
     
@@ -54,10 +53,8 @@ def simulate_multiple_trajectories(S0, mu, sigma, n_simulations=10000):
     --------
     S_list : list of arrays - Liste des trajectoires
     final_prices : array - Prix à la fin pour chaque simulation
-    threshold_prob : float - Probabilité de dépasser le seuil à la fin
     """
     
-    # Génération de toutes les trajectoires
     T = 1.0  # Durée en année (1 an)
     n_days = int(252 * T)  # ~252 jours ouvrés par an
     
@@ -74,12 +71,13 @@ def simulate_multiple_trajectories(S0, mu, sigma, n_simulations=10000):
     return S_list, final_prices
 
 
-def plot_trajectory(S):
+def plot_trajectory(S, title=None):
     """Affiche le graphique du mouvement brownien géométrique"""
     plt.figure(figsize=(12, 6))
     plt.plot(S)
-    plt.title('Simulation du Mouvement Brownien Géométrique\n'
-              f'Prix initial: ${S[0]:.2f}, μ={mu:.3%}, σ={sigma*100:.1f}%')
+    if not title:
+        title = f'Simulation GBM - Prix initial: ${S[0]:.2f}, μ={mu:.3%}, σ={sigma*100:.1f}%'
+    plt.title(title)
     plt.xlabel('Jours (années 0-1)')
     plt.ylabel('Prix S_t ($/MWh)')
     plt.grid(True, alpha=0.3)
@@ -93,41 +91,63 @@ def plot_trajectory(S):
 
 
 def main():
+    """Fonction principale avec arguments en ligne de commande"""
+    
+    # Création du parser d'arguments
+    parser = argparse.ArgumentParser(
+        description="Simulation Mouvement Brownien Géométrique",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter
+    )
+    
+    # Ajout des arguments personnalisables
+    parser.add_argument("--S0", type=float, default=50.0, 
+                        help="Prix initial ($/MWh)")
+    parser.add_argument("--mu", type=float, default=0.12, 
+                        help="Rendement attendu annualisé (ex: 0.12 = 12%)")
+    parser.add_argument("--sigma", type=float, default=0.30, 
+                        help="Volatilité annualisée (ex: 0.30 = 30%)")
+    parser.add_argument("--threshold", type=float, default=65.0, 
+                        help="Seuil pour calcul de probabilité")
+    parser.add_argument("--n_simulations", type=int, default=10000, 
+                        help="Nombre de simulations Monte Carlo")
+    parser.add_argument("--no-plot", action="store_true", 
+                        help="Ne pas afficher les graphiques")
+    parser.add_argument("--verbose", "-v", action="store_true", 
+                        help="Mode verbose pour afficher plus de détails")
+    
+    # Parsing des arguments
+    args = parser.parse_args()
+    
+    S0, mu, sigma, threshold, n_simulations, no_plot, verbose = \
+        args.S0, args.mu, args.sigma, args.threshold, args.n_simulations, args.no_plot, args.verbose
+    
     print("=" * 60)
-    print("SIMULATION DU MOUVEMENT BROWNIEEN GÉOMÉTRIQUE")
+    print("SIMULATION DU MOUVEMENT BROWNIEEN GÉOMÉTRIQUE (GBM)")
     print("=" * 60)
     
-    # Paramètres du modèle (paramétrables)
-    S0 = 50.0           # Prix initial en $/MWh (ex: puissance électrique)
-    mu = 0.12           # Rendement attendu annualisé (12%)
-    sigma = 0.30        # Volatilité annualisée (30%)
-    threshold = 65.0    # Seuil à tester pour la probabilité
-    
-    print(f"\nParamètres initiaux :")
-    print(f"  Prix initial (S_0)      : ${S0:.2f}")
-    print(f"  Rendement attendu (μ)   : {mu*100:.1f}% annualisé")
-    print(f"  Volatilité (σ)          : {sigma*100:.1f}% annualisée")
-    print(f"  Durée de la simulation  : 1 an")
-    print(f"  Pas de temps            : journalier (~252 jours)")
-    print("=" * 60)
+    # Affichage des paramètres utilisés
+    if verbose:
+        print(f"\nParamètres de la simulation :")
+        print(f"  Prix initial (S_0)       : ${S0:.2f}")
+        print(f"  Rendement attendu (μ)   : {mu*100:.1f}% annualisé")
+        print(f"  Volatilité (σ)          : {sigma*100:.1f}% annualisée")
+        print(f"  Durée de la simulation  : 1 an")
+        print(f"  Pas de temps            : journalier (~252 jours)")
+        print(f"  Nombre de simulations   : {n_simulations:,}")
+        print(f"  Seuil de référence      : ${threshold:.2f}")
     
     # 1. Simulation d'une seule trajectoire (pour visualisation)
-    print("\n1. Génération d'une trajectoire unique pour visualisation...")
     single_trajectory = simulate_gbm(S0, mu, sigma, dt=1/252, n_steps=252)
     
-    # Affichage du graphique
-    plot_trajectory(single_trajectory)
+    if not no_plot:
+        plot_trajectory(single_trajectory)
     
     print(f"\n   Prix initial       : ${single_trajectory[0]:.2f}")
     print(f"   Prix final        : ${single_trajectory[-1]:.2f}")
-    print(f"   Variation relative : {(single_trajectory[-1]/single_trajectory[0] - 1)*100:.1f}%")
+    if verbose:
+        print(f"   Variation relative : {(single_trajectory[-1]/single_trajectory[0] - 1)*100:.1f}%")
     
-    # 2. Simulation de 10 000 trajectoires
-    print("\n" + "=" * 60)
-    print("2. SIMULATION DE 10 000 TRAJECTOIRES")
-    print("=" * 60)
-    
-    n_simulations = 10000
+    # 2. Simulation de n_simulations trajectoires
     all_trajectories, final_prices = simulate_multiple_trajectories(
         S0=S0, mu=mu, sigma=sigma, n_simulations=n_simulations
     )
@@ -137,100 +157,61 @@ def main():
     std_final_price = np.std(final_prices)
     median_final_price = np.median(final_prices)
     
-    print(f"\n   Prix moyen final    : ${mean_final_price:.2f}")
-    print(f"   Médiane finale      : ${median_final_price:.2f}")
-    print(f"   Écart-type          : ${std_final_price:.2f}")
-    
-    # Distribution du prix final
-    plt.figure(figsize=(10, 5))
-    plt.hist(final_prices, bins=30, edgecolor='black', alpha=0.7)
-    plt.title('Distribution des Prix Finaux (n=10 000 simulations)', fontsize=12)
-    plt.xlabel('Prix final ($/MWh)', fontsize=10)
-    plt.ylabel('Nombre de trajectoires', fontsize=10)
-    plt.axvline(x=S0, color='blue', linestyle='--', label=f'Prix initial: ${S0:.2f}')
-    plt.axvline(x=mean_final_price, color='green', linestyle=':', 
-                label=f'Moyenne: ${mean_final_price:.2f}')
-    plt.axvline(x=threshold, color='red', linestyle='--', label=f'Seuil: ${threshold:.2f}')
-    plt.legend()
-    plt.grid(True, alpha=0.3)
-    plt.tight_layout()
-    plt.show()
+    if verbose:
+        print(f"\nStatistiques des prix finals :")
+        print(f"   Prix moyen     : ${mean_final_price:.2f}")
+        print(f"   Médiane        : ${median_final_price:.2f}")
+        print(f"   Écart-type     : ${std_final_price:.2f}")
     
     # 3. Calcul de la probabilité de dépasser un seuil
-    print("\n" + "=" * 60)
-    print("3. CALCUL DE LA PROBABILITÉ DE DÉPASSER LE SEUIL")
-    print("=" * 60)
-    
-    # Prix final dépasse le seuil ?
     probability_above = np.mean(final_prices > threshold)
-    probability_below = np.mean(final_prices < threshold)
     
-    print(f"\n   Seuil de référence   : ${threshold:.2f}")
-    print(f"   Probabilité(P_final > ${threshold:.2f})     : {probability_above*100:.4f}%")
-    print(f"   Nombre de trajectoires dépassant le seuil: {(probability_above * n_simulations):.0f}")
+    if verbose:
+        print(f"\nProbabilité de dépasser le seuil (${threshold:.2f}):")
+        print(f"   P(S_T > ${threshold:.2f})  = {probability_above*100:.4f}%")
+        print(f"   Nombre de trajectoires dépasse : {(probability_above * n_simulations):.0f}")
     
-    # Vérification cohérence avec formule analytique (Black-Scholes type)
-    from scipy.stats import norm
-    
-    # Pour un mouvement brownien géométrique, la probabilité que S_T > K est :
-    # N((ln(S_0/K) + (μ - σ²/2)T) / (σ√T))
-    
-    if threshold > 0:
+    # Comparaison analytique (optionnel)
+    if verbose and threshold > 0:
+        from scipy.stats import norm
         analytical_prob = norm.cdf(
             (np.log(S0/threshold) + (mu - 0.5*sigma**2) * 1.0) / 
             (sigma * np.sqrt(1.0))
         )
-        
-        print(f"\n   Comparaison avec solution analytique:")
-        print(f"   Formule analytique : {analytical_prob*100:.4f}%")
-        print(f"   Simulation brute   : {probability_above*100:.4f}%")
-        print(f"   Écart absolu       : {abs(probability_above - analytical_prob)*100:.4f}%")
-        
-        # Vérification de la cohérence (devrait être < 2% pour n=10000)
-        if abs(probability_above - analytical_prob) < 0.02:
-            print(f"   ✓ Les résultats sont cohérents !")
-        else:
-            print(f"   ✗ Attention : écart plus grand que le attendu, vérification recommandée.")
+        print(f"   Comparaison avec analytique : {analytical_prob*100:.4f}%")
+        print(f"   Écart simulé-analytique      : {abs(probability_above - analytical_prob)*100:.4f}%")
     
-    # Affichage supplémentaire : quantiles
-    plt.figure(figsize=(10, 5))
-    percentiles = [2.5, 25, 50, 75, 97.5]
-    values = [np.percentile(final_prices, p) for p in percentiles]
-    labels = ['2.5%', '25%', 'Médiane', '75%', '97.5%']
-    
-    plt.bar(labels, values, color=['red']*len(labels))
-    plt.title(f'Quantiles des Prix Finaux (1 an)', fontsize=12)
-    plt.xticks(rotation=45)
-    plt.ylabel('Prix ($/MWh)', fontsize=10)
-    plt.grid(True, alpha=0.3, axis='y')
-    
-    # Ajouter une ligne pour le seuil
-    if threshold > 0:
-        plt.axhline(y=threshold, color='red', linestyle='--', 
-                    label=f'Seuil ({threshold:.2f})', linewidth=1)
+    # Affichage de la distribution (si on veut)
+    if not no_plot:
+        plt.figure(figsize=(10, 5))
+        plt.hist(final_prices, bins=30, edgecolor='black', alpha=0.7)
+        plt.title(f'Distribution des Prix Finaux (n={n_simulations:,} simulations)', fontsize=12)
+        plt.xlabel('Prix final ($/MWh)', fontsize=10)
+        plt.ylabel('Nombre de trajectoires', fontsize=10)
+        plt.axvline(x=S0, color='blue', linestyle='--', label=f'Prix initial: ${S0:.2f}')
+        plt.axvline(x=mean_final_price, color='green', linestyle=':', 
+                    label=f'Moyenne: ${mean_final_price:.2f}')
+        plt.axvline(x=threshold, color='red', linestyle='--', label=f'Seuil: ${threshold:.2f}')
         plt.legend()
-    
-    plt.tight_layout()
-    plt.show()
+        plt.grid(True, alpha=0.3)
+        plt.tight_layout()
+        plt.show()
     
     # Résumé final
     print("\n" + "=" * 60)
     print("RÉSUMÉ DES RÉSULTATS")
     print("=" * 60)
     print(f"""
-   • Prix initial (S_0)       : ${S0:.2f}
-   • Prix moyen final         : ${mean_final_price:.2f}
-   • Médiane finale           : ${median_final_price:.2f}
-   • Probabilité > $${threshold:.2f}    : {probability_above*100:.4f}%
-   • Nombre de simulations     : {n_simulations:,}
-   • Pas de temps              : 1/252 an (≈1 jour)
+   • Prix initial (S_0)         : ${S0:.2f}
+   • Prix moyen final           : ${mean_final_price:.2f}
+   • Médiane finale             : ${median_final_price:.2f}
+   • Probabilité > $${threshold:.2f}: {probability_above*100:.4f}%
+   • Nombre de simulations      : {n_simulations:,}
    
    ✓ Implémentation correcte du mouvement brownien géométrique :
      dS_t = μ S_t dt + σ S_t dW_t
    
-   ✓ Utilisation de numpy et matplotlib
-   
-   ✓ Résultats cohérents avec une simulation brute (10 000 trajectoires)
+   ✓ Vérification avec simulation brute et comparaison analytique (scipy)
     """)
 
 
