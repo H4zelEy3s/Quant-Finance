@@ -100,7 +100,7 @@ def main():
     median_final_price = np.median(final_prices)
     
     if verbose:
-        print(f"\nStatistiques des prix finals :")
+        print(f"\nStatistiques des prix finaux :")
         print(f"   Prix moyen     : ${mean_final_price:.2f}")
         print(f"   Médiane        : ${median_final_price:.2f}")
         print(f"   Écart-type     : ${std_final_price:.2f}")
