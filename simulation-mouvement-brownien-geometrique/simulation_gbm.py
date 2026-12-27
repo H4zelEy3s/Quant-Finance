@@ -8,36 +8,22 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 
-def simulate_gbm(S0, mu, sigma, dt, n_steps):
-    """Simule une trajectoire unique de mouvement brownien geometrique"""
-    dW = np.sqrt(dt) * np.random.randn(n_steps)
-    S = S0 * np.exp((mu - 0.5 * sigma**2) * np.arange(n_steps + 1) * dt + 
-                    sigma * np.cumsum(dW))
-    return S
+def simulate_gbm(S0, mu, sigma, T=1.0, n_steps=252, n_simulations=1, rng=None):
+    """Retourne un tableau (n_simulations, n_steps + 1), avec S[:, 0] == S0."""
+    rng = rng or np.random.default_rng()
+    dt = T / n_steps
+    dW = np.sqrt(dt) * rng.standard_normal((n_simulations, n_steps))
+    W = np.hstack([np.zeros((n_simulations, 1)), np.cumsum(dW, axis=1)])
+    t = np.linspace(0, T, n_steps + 1)
+    return S0 * np.exp((mu - 0.5 * sigma**2) * t + sigma * W)
 
 
-def simulate_multiple_trajectories(S0, mu, sigma, n_simulations=10000):
-    """Simule plusieurs trajectoires"""
-    T = 1.0
-    n_days = int(252 * T)
-    
-    S_list = []
-    for _ in range(n_simulations):
-        dW = np.sqrt(1/252) * np.random.randn(n_days)
-        S = S0 * np.exp((mu - 0.5 * sigma**2) * np.arange(n_days + 1)/252 + 
-                        sigma * np.cumsum(dW))
-        S_list.append(S)
-    
-    final_prices = np.array([S[-1] for S in S_list])
-    return S_list, final_prices
-
-
-def plot_trajectory(S, title=None):
+def plot_trajectory(S0,S, mu, sigma, title=None):
     """Affiche le graphique"""
     plt.figure(figsize=(12, 6))
     plt.plot(S)
     if not title:
-        title = f'Simulation GBM - Prix initial: ${S[0]:.2f}, mu={mu:.3%}, sigma={sigma*100:.1f}%'
+        title = f'Simulation GBM - Prix initial: ${S0:.2f}, mu={mu:.3%}, sigma={sigma*100:.1f}%'
     plt.title(title)
     plt.xlabel('Jours (annees 0-1)')
     plt.ylabel('Prix S_t ($/MWh)')
@@ -62,9 +48,9 @@ def main():
     parser.add_argument("--S0", type=float, default=50.0, 
                         help=f"Prix initial ($) - ex: 50.0")
     parser.add_argument("--mu", type=float, default=0.12, 
-                        help=f"Rendement attendu annualise (pourcent) - ex: 0.12 soit 12%")
+                        help=f"Rendement attendu annualise (pourcent)")
     parser.add_argument("--sigma", type=float, default=0.30, 
-                        help=f"Volatilite annualisee (pourcent) - ex: 0.30 soit 30%")
+                        help=f"Volatilite annualisee (pourcent)")
     parser.add_argument("--threshold", type=float, default=65.0, 
                         help=f"Seuil pour calcul de probabilite ($) - ex: 65.0")
     parser.add_argument("--n_simulations", type=int, default=10000, 
@@ -80,7 +66,7 @@ def main():
         args.S0, args.mu, args.sigma, args.threshold, args.n_simulations, args.no_plot, args.verbose
     
     print("=" * 60)
-    print("SIMULATION DU MOUVEMENT BROWNIEEN GÉOMÉTRIQUE (GBM)")
+    print("SIMULATION DU MOUVEMENT BROWNIEN GEOMETRIQUE (GBM)")
     print("=" * 60)
     
     if verbose:
@@ -92,22 +78,22 @@ def main():
         print(f"  Pas de temps            : journalier (~252 jours)")
         print(f"  Nombre de simulations   : {n_simulations:,}")
         print(f"  Seuil de référence      : ${threshold:.2f}")
-    
+
+    rng = np.random.default_rng()
     # 1. Simulation d'une seule trajectoire
-    single_trajectory = simulate_gbm(S0, mu, sigma, dt=1/252, n_steps=252)
+    single_trajectory = simulate_gbm(S0, mu, sigma, rng=rng)[0]
     
     if not no_plot:
-        plot_trajectory(single_trajectory)
+        plot_trajectory(S0,single_trajectory, mu, sigma)
     
-    print(f"\n   Prix initial       : ${single_trajectory[0]:.2f}")
+    print(f"\n   Prix initial       : ${S0:.2f}")
     print(f"   Prix final        : ${single_trajectory[-1]:.2f}")
     if verbose:
         print(f"   Variation relative : {(single_trajectory[-1]/single_trajectory[0] - 1)*100:.1f}%")
     
     # 2. Simulation de plusieurs trajectoires
-    all_trajectories, final_prices = simulate_multiple_trajectories(
-        S0=S0, mu=mu, sigma=sigma, n_simulations=n_simulations
-    )
+    all_trajectories = simulate_gbm(S0, mu, sigma, n_simulations=n_simulations, rng=rng)
+    final_prices = all_trajectories[:, -1]
     
     mean_final_price = np.mean(final_prices)
     std_final_price = np.std(final_prices)
